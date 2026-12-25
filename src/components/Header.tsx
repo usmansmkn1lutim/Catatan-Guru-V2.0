@@ -68,13 +68,19 @@ export const Header: React.FC<HeaderProps> = ({
   const isSolid = visualStyle === "solid";
 
   const handleProfileClick = () => {
+    if (setActiveTab) {
+      setActiveTab("profil");
+      return;
+    }
     navigate("/profil-guru");
-    if (setActiveTab) setActiveTab("profil");
   };
 
   const handleGoogleSheetsClick = () => {
+    if (setActiveTab) {
+      setActiveTab("google_sheets");
+      return;
+    }
     navigate("/setting/google-sheets");
-    if (setActiveTab) setActiveTab("google_sheets");
   };
 
   const handleToggleDark = () => {

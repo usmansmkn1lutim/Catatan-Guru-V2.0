@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   AppConfig,
@@ -64,12 +64,24 @@ import { AdministrasiMenu } from './components/AdministrasiMenu';
 import { AkademikMenu } from './components/AkademikMenu';
 import { SettingMenu } from './components/SettingMenu';
 import { AppearanceLayout, BgStyleType } from './components/AppearanceLayout';
+import { WaliKelasLayout } from './components/waliKelas/WaliKelasLayout';
+import { WaliKelasDashboard } from './components/waliKelas/WaliKelasDashboard';
+import { WaliKelasEmptyState } from './components/waliKelas/WaliKelasEmptyState';
+import { WaliKelasAssignmentModal } from './components/waliKelas/WaliKelasAssignmentModal';
+import { WaliKelasStudentListView } from './components/waliKelas/WaliKelasStudentListView';
+import { WaliKelasAttendanceView } from './components/waliKelas/WaliKelasAttendanceView';
+import {
+  getActiveWaliKelasAssignment,
+  getAllWaliKelasAssignments,
+} from './lib/waliKelasStorage';
+import { WaliKelasAssignment } from './types/waliKelas';
 
 import {
   Code,
   Copy,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   X,
   ExternalLink,
   Database,
@@ -225,6 +237,195 @@ function NotFoundView() {
   );
 }
 
+function WaliKelasRootView({
+  kelasList,
+  siswaList,
+  profilGuru,
+  defaultSemester,
+  showToast,
+  onUnsavedChangesChange,
+  onRequestGuardedNavigation,
+}: {
+  kelasList: Kelas[];
+  siswaList: Siswa[];
+  profilGuru: ProfilGuru | null;
+  defaultSemester: ScheduleConfig['semester'];
+  showToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
+  onUnsavedChangesChange: (hasUnsaved: boolean) => void;
+  onRequestGuardedNavigation: (action: () => void) => boolean;
+}) {
+  const [activeAssignment, setActiveAssignment] = useState<WaliKelasAssignment | null>(null);
+  const [allAssignments, setAllAssignments] = useState<WaliKelasAssignment[]>([]);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const loadWaliKelasAssignments = useCallback(
+    async (options?: { silent?: boolean; selectActive?: boolean }) => {
+      const silent = options?.silent ?? false;
+      const selectActive = options?.selectActive ?? false;
+
+      if (!silent) {
+        setIsLoading(true);
+      }
+      try {
+        const [active, all] = await Promise.all([
+          getActiveWaliKelasAssignment(),
+          getAllWaliKelasAssignments(),
+        ]);
+        const validAssignments = all.filter((a) => a.deletedAt === null);
+
+        setActiveAssignment(active);
+        setAllAssignments(validAssignments);
+        setSelectedAssignmentId((prevId) => {
+          if (selectActive) {
+            return active?.id ?? null;
+          }
+          if (prevId && validAssignments.some((a) => a.id === prevId)) {
+            return prevId;
+          }
+          return active?.id ?? null;
+        });
+      } catch (err) {
+        console.error('Failed to load wali kelas assignments:', err);
+      } finally {
+        if (!silent) {
+          setIsLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    loadWaliKelasAssignments();
+  }, [loadWaliKelasAssignments]);
+
+  if (isLoading) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-12">
+        <p className="text-sm text-slate-500 animate-pulse">Memuat data Modul Wali Kelas...</p>
+      </div>
+    );
+  }
+
+  const selectedAssignment =
+    allAssignments.find((a) => a.id === selectedAssignmentId) ?? activeAssignment;
+  const subPath = location.pathname;
+
+  const handleReturnToActiveAssignment = () => {
+    if (activeAssignment) {
+      setSelectedAssignmentId(activeAssignment.id);
+    }
+  };
+
+  return (
+    <>
+      <WaliKelasLayout
+        onNavigatePath={(targetPath) => {
+          onRequestGuardedNavigation(() => navigate(targetPath));
+        }}
+      >
+        {!selectedAssignment ? (
+          <WaliKelasEmptyState onOpenAssignModal={() => setIsModalOpen(true)} />
+        ) : (
+          <>
+            {subPath === '/wali-kelas' || subPath === '/wali-kelas/' ? (
+              <WaliKelasDashboard
+                assignment={selectedAssignment}
+                activeAssignment={activeAssignment}
+                allAssignments={allAssignments}
+                onOpenAssignModal={() => setIsModalOpen(true)}
+                onSwitchAssignment={(assignmentId) => setSelectedAssignmentId(assignmentId)}
+                onReturnToActiveAssignment={handleReturnToActiveAssignment}
+                onNavigateToStudents={() => navigate('/wali-kelas/siswa')}
+              />
+            ) : subPath.includes('/wali-kelas/siswa') ? (
+              <div className="space-y-4">
+                {selectedAssignment.status !== 'aktif' && activeAssignment && (
+                  <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+                    <span>
+                      Meninjau kelas arsip <strong>{selectedAssignment.namaKelasSnapshot}</strong> ({selectedAssignment.tahunAjaran}).
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleReturnToActiveAssignment}
+                      className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shrink-0 self-start sm:self-auto transition-colors"
+                    >
+                      Kembali ke Kelas Aktif ({activeAssignment.namaKelasSnapshot})
+                    </button>
+                  </div>
+                )}
+                <WaliKelasStudentListView
+                  assignment={selectedAssignment}
+                  siswaList={siswaList}
+                  showToast={showToast}
+                  onDataChanged={() => loadWaliKelasAssignments({ silent: true })}
+                />
+              </div>
+            ) : subPath.startsWith('/wali-kelas/presensi') ? (
+              <div className="space-y-4">
+                {selectedAssignment.status !== 'aktif' && activeAssignment && (
+                  <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+                    <span>
+                      Meninjau kelas arsip <strong>{selectedAssignment.namaKelasSnapshot}</strong> ({selectedAssignment.tahunAjaran}).
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onRequestGuardedNavigation(handleReturnToActiveAssignment)
+                      }
+                      className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shrink-0 self-start sm:self-auto transition-colors"
+                    >
+                      Kembali ke Kelas Aktif ({activeAssignment.namaKelasSnapshot})
+                    </button>
+                  </div>
+                )}
+                <WaliKelasAttendanceView
+                  assignment={selectedAssignment}
+                  defaultSemester={defaultSemester}
+                  showToast={showToast}
+                  onDataChanged={() => loadWaliKelasAssignments({ silent: true })}
+                  onUnsavedChangesChange={onUnsavedChangesChange}
+                />
+              </div>
+            ) : subPath.includes('/wali-kelas/catatan') ? (
+              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-8 text-center space-y-3">
+                <h3 className="text-lg font-bold">Catatan Wali Kelas</h3>
+                <p className="text-sm text-slate-500">Fitur 4 kategori catatan perkembangan siswa akan tersedia pada Paket 3.</p>
+              </div>
+            ) : (
+              <WaliKelasDashboard
+                assignment={selectedAssignment}
+                activeAssignment={activeAssignment}
+                allAssignments={allAssignments}
+                onOpenAssignModal={() => setIsModalOpen(true)}
+                onSwitchAssignment={(assignmentId) => setSelectedAssignmentId(assignmentId)}
+                onReturnToActiveAssignment={handleReturnToActiveAssignment}
+                onNavigateToStudents={() => navigate('/wali-kelas/siswa')}
+              />
+            )}
+          </>
+        )}
+      </WaliKelasLayout>
+
+      <WaliKelasAssignmentModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSuccess={() => {
+          loadWaliKelasAssignments({ silent: true, selectActive: true });
+          showToast('Kelas binaan berhasil ditetapkan!', 'success');
+        }}
+        kelasList={kelasList}
+        siswaList={siswaList}
+        profilGuru={profilGuru}
+      />
+    </>
+  );
+}
+
 export function App() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -254,14 +455,54 @@ export function App() {
       '/setting/deployment': 'gas_deploy',
       '/administrasi': 'administrasi_menu',
       '/akademik': 'akademik_menu',
+      '/wali-kelas': 'wali_kelas',
+      '/wali-kelas/siswa': 'wali_kelas',
+      '/wali-kelas/presensi': 'wali_kelas',
+      '/wali-kelas/catatan': 'wali_kelas',
     };
     if (pathToTab[location.pathname]) {
       setActiveTab(pathToTab[location.pathname]);
+    } else if (location.pathname.startsWith('/wali-kelas')) {
+      setActiveTab('wali_kelas');
     }
   }, [location.pathname]);
 
+  // Guard navigasi untuk mencegah kehilangan perubahan presensi Wali Kelas yang belum disimpan
+  const hasUnsavedWaliKelasRef = useRef<boolean>(false);
+  const [pendingNavAction, setPendingNavAction] = useState<(() => void) | null>(null);
+  const unsavedNavDialogRef = useRef<HTMLDialogElement>(null);
+
+  const handleUnsavedWaliKelasChange = useCallback((hasUnsaved: boolean) => {
+    hasUnsavedWaliKelasRef.current = hasUnsaved;
+  }, []);
+
+  const requestGuardedNavigation = useCallback((action: () => void): boolean => {
+    if (hasUnsavedWaliKelasRef.current) {
+      setPendingNavAction(() => action);
+      return false;
+    }
+    action();
+    return true;
+  }, []);
+
+  useEffect(() => {
+    const dialog = unsavedNavDialogRef.current;
+    if (!dialog) return;
+    if (pendingNavAction) {
+      if (!dialog.open) dialog.showModal?.();
+    } else if (dialog.open) {
+      dialog.close?.();
+    }
+  }, [pendingNavAction]);
+
+  const confirmDiscardAndNavigate = () => {
+    const action = pendingNavAction;
+    hasUnsavedWaliKelasRef.current = false;
+    setPendingNavAction(null);
+    action?.();
+  };
+
   const handleNavigateTab = (tab: string) => {
-    setActiveTab(tab);
     const tabToPath: Record<string, string> = {
       dashboard: '/dashboard',
       sekolah: '/data-sekolah',
@@ -277,12 +518,21 @@ export function App() {
       tampilan: '/setting/tampilan',
       google_sheets: '/setting/google-sheets',
       gas_deploy: '/setting/deployment',
+      administrasi: '/administrasi',
       administrasi_menu: '/administrasi',
+      akademik: '/akademik',
       akademik_menu: '/akademik',
+      wali_kelas: '/wali-kelas',
     };
-    if (tabToPath[tab]) {
-      navigate(tabToPath[tab]);
+    const targetPath = tabToPath[tab];
+    if (targetPath && targetPath !== location.pathname) {
+      requestGuardedNavigation(() => {
+        setActiveTab(tab);
+        navigate(targetPath);
+      });
+      return;
     }
+    setActiveTab(tab);
   };
 
   // Custom Appearance & Background State
@@ -1015,7 +1265,6 @@ export function App() {
           appConfig={appConfig}
           sekolah={dataSekolah}
           activeTab={activeTab}
-          setActiveTab={handleNavigateTab}
           onSelectTab={handleNavigateTab}
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
@@ -1224,6 +1473,22 @@ export function App() {
                       }
                     />
 
+                    {/* Modul Wali Kelas */}
+                    <Route
+                      path="/wali-kelas/*"
+                      element={
+                        <WaliKelasRootView
+                          kelasList={kelasList}
+                          siswaList={siswaList}
+                          profilGuru={profilGuru}
+                          defaultSemester={scheduleConfig.semester}
+                          showToast={showToast}
+                          onUnsavedChangesChange={handleUnsavedWaliKelasChange}
+                          onRequestGuardedNavigation={requestGuardedNavigation}
+                        />
+                      }
+                    />
+
                     {/* 11. Setting Hub */}
                     <Route
                       path="/setting"
@@ -1329,6 +1594,67 @@ export function App() {
         </div>
       </div>
       </div>
+
+      {/* Modal Konfirmasi Navigasi: Perubahan Presensi Wali Kelas Belum Disimpan */}
+      <dialog
+        ref={unsavedNavDialogRef}
+        onClose={() => setPendingNavAction(null)}
+        onCancel={(e) => {
+          e.preventDefault();
+          setPendingNavAction(null);
+        }}
+        onClick={(e) => {
+          if (e.target === unsavedNavDialogRef.current) {
+            setPendingNavAction(null);
+          }
+        }}
+        className="backdrop:bg-[rgba(15,23,42,0.3)] backdrop:backdrop-blur-[3px] bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md max-h-[90vh] overflow-hidden shadow-2xl p-0 m-auto outline-none"
+      >
+        <div className="flex flex-col max-h-[90vh]">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/50">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm sm:text-base font-bold">
+                Perubahan Belum Disimpan
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPendingNavAction(null)}
+              aria-label="Tutup konfirmasi navigasi"
+              className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="p-5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 space-y-2">
+            <p>
+              Anda memiliki perubahan presensi harian yang belum disimpan.
+            </p>
+            <p>
+              Jika berpindah halaman sekarang, perubahan tersebut akan dibuang.
+            </p>
+          </div>
+          <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingNavAction(null)}
+              className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Tetap di Halaman Ini
+            </button>
+            <button
+              type="button"
+              onClick={confirmDiscardAndNavigate}
+              className="px-4 py-2 text-xs font-semibold rounded-xl bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
+            >
+              Buang &amp; Pindah Halaman
+            </button>
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 }

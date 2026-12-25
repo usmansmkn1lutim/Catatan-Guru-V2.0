@@ -15,7 +15,8 @@ export type ActiveTab =
   | 'administrasi_menu'
   | 'akademik_menu'
   | 'setting_menu'
-  | 'tampilan';
+  | 'tampilan'
+  | 'wali_kelas';
 
 export type VisualStyle = 'solid' | 'glass';
 

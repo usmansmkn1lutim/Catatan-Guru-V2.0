@@ -40,14 +40,20 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
 
   const isSettingActive = location.pathname.startsWith('/setting');
 
+  const handleSelect = (tab: ActiveTab, fallbackPath: string) => {
+    if (onSelectTab) {
+      onSelectTab(tab);
+      return;
+    }
+    navigate(fallbackPath);
+  };
+
   return (
     <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] dark:shadow-none z-40 pb-safe">
       <div className="flex items-center justify-around h-16 px-2">
         <button
-          onClick={() => {
-            navigate('/dashboard');
-            if (onSelectTab) onSelectTab('dashboard');
-          }}
+          type="button"
+          onClick={() => handleSelect('dashboard', '/dashboard')}
           className={getTabStyle(isHomeActive)}
         >
           <Home className="w-6 h-6" />
@@ -55,10 +61,8 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
         </button>
 
         <button
-          onClick={() => {
-            navigate('/administrasi');
-            if (onSelectTab) onSelectTab('administrasi_menu');
-          }}
+          type="button"
+          onClick={() => handleSelect('administrasi_menu', '/administrasi')}
           className={getTabStyle(isAdministrasiActive)}
         >
           <Building2 className="w-6 h-6" />
@@ -66,10 +70,8 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
         </button>
 
         <button
-          onClick={() => {
-            navigate('/akademik');
-            if (onSelectTab) onSelectTab('akademik_menu');
-          }}
+          type="button"
+          onClick={() => handleSelect('akademik_menu', '/akademik')}
           className={getTabStyle(isAkademikActive)}
         >
           <GraduationCap className="w-6 h-6" />
@@ -77,10 +79,8 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
         </button>
 
         <button
-          onClick={() => {
-            navigate('/setting');
-            if (onSelectTab) onSelectTab('setting_menu');
-          }}
+          type="button"
+          onClick={() => handleSelect('setting_menu', '/setting')}
           className={getTabStyle(isSettingActive)}
         >
           <Settings className="w-6 h-6" />

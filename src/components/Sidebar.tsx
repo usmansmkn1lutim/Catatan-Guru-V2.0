@@ -85,6 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'presensi', path: '/presensi', label: 'Presensi', icon: ClipboardCheck },
         { id: 'nilai', path: '/nilai', label: 'Nilai', icon: Award },
         { id: 'jurnal', path: '/jurnal', label: 'Jurnal', icon: BookMarked },
+        { id: 'wali_kelas', path: '/wali-kelas', label: 'Wali Kelas', icon: GraduationCap },
       ],
     },
     {
@@ -96,9 +97,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const handleSelect = (item: MenuItem) => {
-    navigate(item.path);
-    if (setActiveTab) setActiveTab(item.id);
-    if (onSelectTab) onSelectTab(item.id);
+    const navigationCallback = onSelectTab ?? setActiveTab;
+    if (navigationCallback) {
+      navigationCallback(item.id);
+    } else {
+      navigate(item.path);
+    }
     if (setIsOpenMobile) setIsOpenMobile(false);
   };
 
